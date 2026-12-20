@@ -4,6 +4,28 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+Vendors Claude Agent SDK for Python [`v0.2.200`](https://github.com/anthropics/claude-agent-sdk-python/releases/tag/v0.2.200) (`a1ee24436e8d3e16ef8ae070d48df18142621372`). Remaining gaps are listed in [UPSTREAM.md](UPSTREAM.md).
+
+### Added
+
+- `ClaudeAgentOptions.askWhenAutoModeCannotCheck` sends tool calls that auto mode cannot check to `canUseTool` instead of refusing them, with `ToolPermissionContext.autoModeUnchecked` set. Requires Claude Code 2.1.339 or later. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
+- `SandboxSettings` fields `failIfUnavailable`, `filesystem`, `credentials`, `enableWeakerNetworkIsolation`, `allowAppleEvents` and `ripgrep`, and network `strictAllowlist` and `tlsTerminate`, with typed configuration structs. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
+
+### Changed
+
+- `ClaudeAgentClient.setPermissionMode(_:)` returns the mode now in effect, or `nil` when the CLI does not report it. The result can be ignored. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
+- Option values are passed to the CLI as `--flag=value`, so a value that is empty or begins with a dash can never be parsed as another flag. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
+- **Migration:** code that pattern-matches `SandboxNetworkConfig.values` must handle the two new associated values. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
+
+### Fixed
+
+- The `sandbox` option is merged with the `sandbox` block of `settings` instead of replacing it, so restrictions that only `settings` sets are kept. See `ClaudeAgentOptions.sandbox` for the rules. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
+- With `sandbox` set, settings that cannot be loaded now throw `ClaudeAgentError.connectionFailed`; previously a missing settings file silently dropped the sandbox. Relative paths resolve against `cwd`, and a `settings` extra argument no longer overrides the merged value. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
+- A blank `PermissionResult.deny` message is replaced with a sentence naming the tool; the API refuses an empty tool error. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
+- `continueConversation` with a `sessionStore` that has nothing to continue starts a new session instead of continuing a local transcript. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
+- Store-backed resume keeps using the login in the OS credential store. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
+- `forkSession` keeps the messages a compaction preserved. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
+
 ## 0.2.189 - 2026-12-02
 
 Tracks Claude Agent SDK for Python [`v0.2.189`](https://github.com/anthropics/claude-agent-sdk-python/releases/tag/v0.2.189) (`6c1b03f920981a5e93efae884a31fadbfabb9418`). Remaining gaps and intentional differences are listed in [UPSTREAM.md](UPSTREAM.md).

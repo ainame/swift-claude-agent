@@ -6,12 +6,12 @@ This repository ports the OSS [Claude Agent SDK for Python](https://github.com/a
 
 - Upstream repository: `anthropics/claude-agent-sdk-python` (MIT)
 - Vendored checkout: `vendor/claude-agent-sdk-python`
-- Vendored pin: [`v0.2.189`](https://github.com/anthropics/claude-agent-sdk-python/releases/tag/v0.2.189) at [`6c1b03f920981a5e93efae884a31fadbfabb9418`](https://github.com/anthropics/claude-agent-sdk-python/commit/6c1b03f920981a5e93efae884a31fadbfabb9418)
-- Verified parity baseline: [`v0.2.189`](https://github.com/anthropics/claude-agent-sdk-python/releases/tag/v0.2.189) at `6c1b03f920981a5e93efae884a31fadbfabb9418` (parity check 2026-12-02)
-- Released as: `0.2.189`
+- Vendored pin: [`v0.2.200`](https://github.com/anthropics/claude-agent-sdk-python/releases/tag/v0.2.200) at [`a1ee24436e8d3e16ef8ae070d48df18142621372`](https://github.com/anthropics/claude-agent-sdk-python/commit/a1ee24436e8d3e16ef8ae070d48df18142621372)
+- Verified parity baseline: [`v0.2.200`](https://github.com/anthropics/claude-agent-sdk-python/releases/tag/v0.2.200) at `a1ee24436e8d3e16ef8ae070d48df18142621372` (delta review 2026-12-20, on top of the `v0.2.189` parity check of 2026-12-02)
+- Latest Swift release: `0.2.189`
 - Parity target: Python SDK public surface and behavior
-- Latest stable upstream at last review: [`v0.2.189`](https://github.com/anthropics/claude-agent-sdk-python/releases/tag/v0.2.189) (2026-11-25)
-- Last reviewed: 2026-12-02
+- Latest stable upstream at last review: [`v0.2.200`](https://github.com/anthropics/claude-agent-sdk-python/releases/tag/v0.2.200) (2026-12-18)
+- Last reviewed: 2026-12-20
 
 The vendored pin says which upstream checkout is bundled. The verified parity baseline advances only when every item the audit reports for that release is classified below as implemented, intentionally unsupported, or deferred with a reason.
 
@@ -33,6 +33,24 @@ python3 Scripts/audit_python_surface.py --ref <tag> [--missing-only]
 ```
 
 On 2026-12-02 the extended audit (exports split into types and functions, per-type field checks, `Literal` values) reported 436/439 items with Swift candidates at `v0.2.189`; the remaining misses (`Transport`, `McpSdkServerConfig`, `CanUseToolShadowedWarning`) are intentionally unsupported. Matches are review candidates, not verified parity.
+
+On 2026-12-20 the audit reported 460/465 items at `v0.2.200`. Besides the three above, the misses are `wait_for_background_agents` (deferred, [#32](https://github.com/ainame/swift-claude-agent/issues/32)) and `--await-initialize` (intentionally unsupported).
+
+### Delta: `v0.2.189` -> `v0.2.200`
+
+| Area | Upstream items | Status and notes |
+| --- | --- | --- |
+| CLI arguments | `--flag=value` for every option value (#1501), `--settings ./-path` | **Implemented** (2026-12-20). `--settings` and `--mcp-config` stay two arguments, as upstream. |
+| Sandbox and settings | Merge instead of replace (#1500); `SandboxFilesystemConfig`, `SandboxCredentialsConfig`, `SandboxCredentialFileEntry`, `SandboxCredentialEnvVarEntry`, `SandboxAwsPair`, `SandboxSigv4Config`, `SandboxRipgrepConfig`, `SandboxTlsTerminateConfig`; new `SandboxSettings` and `SandboxNetworkConfig` fields | **Implemented** (2026-12-20) in `Sandbox.swift`. Settings that cannot be loaded now throw instead of dropping the sandbox. |
+| Permissions | `ask_when_auto_mode_cannot_check`, `auto_mode_unchecked` (#1626); default message for a blank deny (#1504); `set_permission_mode` returns the mode in effect (#1648) | **Implemented** (2026-12-20). `setPermissionMode` returns `PermissionMode?` directly. |
+| Session store resume | No `--continue` when the store has nothing to continue (#1388); `CLAUDE_SECURESTORAGE_CONFIG_DIR` (#1621) | **Implemented** (2026-12-20). |
+| Session fork | Remap `compactMetadata` (#1663); keep messages with line separators (#1633) | **Implemented** (2026-12-20). Swift already split on LF only; a test now covers it. |
+| Background agents | `wait_for_background_agents` (#1620) | **Deferred**: [#32](https://github.com/ainame/swift-claude-agent/issues/32). Needs prompt accounting and a frame-level reader. |
+| Stopping the CLI | SIGTERM/SIGKILL escalation, also on cancellation (#1632), and its warning (#1620) | **Deferred**: [#33](https://github.com/ainame/swift-claude-agent/issues/33). `disconnect()` waits for the CLI without a limit. |
+| Long project paths | Verified 200-character prefix fallback (#1503) | **Deferred**: [#34](https://github.com/ainame/swift-claude-agent/issues/34). Swift matches the exact name only, so it never had the wrong-project match upstream fixed. |
+| Resumed deferred tool calls | `--await-initialize`, holding stdin with no prompt written (#1602) | **Intentionally unsupported**: upstream passes the flag only to its bundled CLI, and `ClaudeAgent.query` always sends a prompt. |
+| Message loop on disconnect | `ClosedResourceError` fix (#1635) | **Not applicable**: the Swift stream finishes when the process exits. |
+| Typed tool schemas | Optional `TypedDict` keys (#1663) | **Not applicable**: Swift tools take an explicit JSON schema. |
 
 ### Catch-up backlog: `v0.1.48` -> `v0.2.189`
 
@@ -75,9 +93,11 @@ Seen in `@anthropic-ai/claude-agent-sdk@0.3.334` type definitions but not in Pyt
 | `ThinkingConfig*` TypedDicts | `ThinkingConfig` enum | Swift enum with associated values. |
 | `ResultError(ProcessError)` subclass | `ClaudeAgentError.resultError` case | Swift enums cannot subclass; code matching `.processExited` for that exit must also match `.resultError`. |
 | TypedDict views (`SystemInitData`, `ModelUsage`, `MessageOrigin`) | Structs over `raw` JSON with optional accessors | The CLI does not validate these payloads; unknown keys stay available. |
+| Sandbox TypedDicts | Structs and enums whose property names keep the settings keys (`accessKeyIdVar`) | They encode directly to the CLI's settings JSON. |
 | `ThinkingConfig*` TypedDicts with `display` | `ThinkingConfig` struct with `.adaptive`, `.adaptive(display:)`, `.enabled(budgetTokens:display:)`, `.disabled` | Keeps the existing spellings while adding display. |
 | `skills: list[str] \| "all"` | `SkillsConfiguration.all` / `.list` | Swift enum. |
 | `Literal[...]` open sets | `OpenStringValue` structs with static constants | Unknown values from newer CLIs stay representable. |
+| `SDKControlSetPermissionModeResponse` | `PermissionMode?` returned by `setPermissionMode` | The response holds only the mode. |
 | Hook input TypedDicts | `HookInput` (`[String: JSONValue]`) | Open-ended payloads stay flexible. |
 | Custom `Transport` | Subprocess transport only | Architecture rule in `AGENTS.md`. |
 
