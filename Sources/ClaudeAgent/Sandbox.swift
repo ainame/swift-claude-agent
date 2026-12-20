@@ -281,10 +281,12 @@ private func mergeSandboxBlock(base: Any?, option: [String: Any], path: String) 
 
 /// Drops repeated strings; other entries, such as credential objects, are all kept.
 private func combineSandboxLists(_ base: [Any], _ option: [Any]) -> [Any] {
-    var seen: Set<String> = []
+    // Compared as bytes: String equality treats NFC and NFD spellings as the
+    // same, but on Linux they can name different files.
+    var seen: Set<[UInt8]> = []
     return (base + option).filter { entry in
         guard let string = entry as? String else { return true }
-        return seen.insert(string).inserted
+        return seen.insert(Array(string.utf8)).inserted
     }
 }
 
