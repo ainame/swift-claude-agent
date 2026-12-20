@@ -66,9 +66,50 @@ struct OptionsEncodingTests {
         #expect(argumentValue("--permission-mode", in: argv) == "auto")
         #expect(argumentValue("--effort", in: argv) == "xhigh")
         #expect(argumentValue("--system-prompt-file", in: argv) == "/tmp/prompt.md")
-        #expect(!argv.contains("--system-prompt"))
+        #expect(!argv.contains { $0 == "--system-prompt" || $0.hasPrefix("--system-prompt=") })
         #expect(argv.contains("--dash-value=-x"))
         #expect(argumentValue("--plain", in: argv) == "y")
+    }
+
+    @Test
+    func dashLeadingAndEmptyValuesStayBoundToTheirFlags() async throws {
+        let argv = try await run { options in
+            options.systemPrompt = .text("--dangerously-skip-permissions")
+            options.tools = .list([])
+            options.model = "-m"
+            options.addDirectories = ["-dir", "/tmp"]
+            options.settings = "-settings.json"
+        }.argv
+        #expect(argv.contains("--system-prompt=--dangerously-skip-permissions"))
+        #expect(!argv.contains("--dangerously-skip-permissions"))
+        #expect(argv.contains("--tools="))
+        #expect(argv.contains("--model=-m"))
+        #expect(argv.contains("--add-dir=-dir"))
+        #expect(argv.contains("--add-dir=/tmp"))
+        let settings = try #require(argv.firstIndex(of: "--settings"))
+        #expect(argv[settings + 1] == "./-settings.json")
+
+        #expect(try await run { _ in }.argv.contains("--system-prompt="))
+    }
+
+    @Test
+    func continueIsLeftToTheSessionStore() async throws {
+        #expect(try await run { $0.continueConversation = true }.argv.contains("--continue"))
+        // Nothing in the store to continue: start fresh.
+        let stored = try await run { options in
+            options.continueConversation = true
+            options.sessionStore = InMemorySessionStore()
+        }
+        #expect(!stored.argv.contains("--continue"))
+        #expect(!stored.argv.contains { $0.hasPrefix("--resume") })
+    }
+
+    @Test
+    func askWhenAutoModeCannotCheckGoesToInitialize() async throws {
+        let on = try await run { $0.askWhenAutoModeCannotCheck = true }
+        #expect(on.initialize["askWhenAutoModeCannotCheck"] == .bool(true))
+        let off = try await run { _ in }
+        #expect(off.initialize["askWhenAutoModeCannotCheck"] == nil)
     }
 
     @Test
@@ -79,10 +120,10 @@ struct OptionsEncodingTests {
     }
 
     @Test(arguments: [
-        (ThinkingConfig.adaptive, ["--thinking", "adaptive"]),
-        (ThinkingConfig.adaptive(display: .summarized), ["--thinking", "adaptive", "--thinking-display", "summarized"]),
-        (ThinkingConfig.enabled(budgetTokens: 2048, display: .omitted), ["--max-thinking-tokens", "2048", "--thinking-display", "omitted"]),
-        (ThinkingConfig.disabled, ["--thinking", "disabled"]),
+        (ThinkingConfig.adaptive, ["--thinking=adaptive"]),
+        (ThinkingConfig.adaptive(display: .summarized), ["--thinking=adaptive", "--thinking-display=summarized"]),
+        (ThinkingConfig.enabled(budgetTokens: 2048, display: .omitted), ["--max-thinking-tokens=2048", "--thinking-display=omitted"]),
+        (ThinkingConfig.disabled, ["--thinking=disabled"]),
     ])
     func mapsThinkingConfig(config: ThinkingConfig, expected: [String]) {
         #expect(config.cliArguments == expected)
@@ -95,7 +136,7 @@ struct OptionsEncodingTests {
             options.maxThinkingTokens = 999
         }
         #expect(argumentValue("--thinking", in: capture.argv) == "adaptive")
-        #expect(!capture.argv.contains("--max-thinking-tokens"))
+        #expect(!capture.argv.contains { $0.hasPrefix("--max-thinking-tokens") })
     }
 
     @Test

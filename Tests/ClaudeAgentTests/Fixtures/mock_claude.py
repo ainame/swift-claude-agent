@@ -122,6 +122,7 @@ def main():
                         "title": "Claude wants to run echo test",
                         "display_name": "Run command",
                         "description": "Runs a shell command",
+                        **({"auto_mode_unchecked": True} if os.environ.get("MOCK_AUTO_MODE_UNCHECKED") == "1" else {}),
                     },
                 }
             )
@@ -341,6 +342,8 @@ def main():
                         ),
                     )
                 )
+            elif subtype == "set_permission_mode" and os.environ.get("MOCK_PERMISSION_MODE"):
+                emit(make_success_response(payload["request_id"], {"mode": os.environ["MOCK_PERMISSION_MODE"]}))
             elif subtype == "get_context_usage":
                 emit(
                     make_success_response(

@@ -447,8 +447,7 @@ func commandLineAndInitializePayloadEncodeParityOptions() async throws {
     }
     let initialize = try #require(initializeCandidates.first)
 
-    #expect(argv.contains("--append-system-prompt"))
-    #expect(argv.contains("Be concise."))
+    #expect(argumentValue("--append-system-prompt", in: argv) == "Be concise.")
     #expect(argumentValue("--tools", in: argv) == "Read,Edit")
     #expect(argumentValue("--allowedTools", in: argv) == "Read,Write")
     #expect(argumentValue("--disallowedTools", in: argv) == "Bash")
@@ -706,7 +705,7 @@ func readMockLogEntries(at url: URL) throws -> [[String: JSONValue]] {
         }
 }
 
-private func parseJSONObject(_ string: String) throws -> [String: JSONValue] {
+func parseJSONObject(_ string: String) throws -> [String: JSONValue] {
     let data = Data(string.utf8)
     let object = try JSONSerialization.jsonObject(with: data)
     guard let dictionary = object as? [String: Any] else {

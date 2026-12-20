@@ -423,6 +423,11 @@ public struct ToolPermissionContext: Sendable, Equatable {
     public let displayName: String?
     /// Human-readable subtitle for a permission UI.
     public let description: String?
+    /// Auto mode's safety check did not run for this call, so show it to a
+    /// person along with `decisionReason`. An allow covers this call only: the
+    /// CLI drops `updatedPermissions`. See
+    /// ``ClaudeAgentOptions/askWhenAutoModeCannotCheck``.
+    public let autoModeUnchecked: Bool
 
     public init(
         signal: JSONValue? = nil,
@@ -433,7 +438,8 @@ public struct ToolPermissionContext: Sendable, Equatable {
         decisionReason: String? = nil,
         title: String? = nil,
         displayName: String? = nil,
-        description: String? = nil
+        description: String? = nil,
+        autoModeUnchecked: Bool = false
     ) {
         self.signal = signal
         self.suggestions = suggestions
@@ -444,11 +450,13 @@ public struct ToolPermissionContext: Sendable, Equatable {
         self.title = title
         self.displayName = displayName
         self.description = description
+        self.autoModeUnchecked = autoModeUnchecked
     }
 }
 
 public enum PermissionResult: Sendable, Equatable {
     case allow(updatedInput: [String: JSONValue]? = nil, updatedPermissions: [PermissionUpdate]? = nil)
+    /// A blank `message` is replaced with a sentence naming the tool.
     case deny(message: String, interrupt: Bool = false)
 }
 
@@ -591,6 +599,8 @@ public enum SandboxNetworkConfig: Sendable, Codable, Equatable {
     ///   - deniedDomains: Domains always blocked, even if allowed above.
     ///   - allowManagedDomainsOnly: In managed settings, honor only managed `allowedDomains`.
     ///   - allowMachLookup: macOS XPC/Mach service names to allow (trailing `*` allowed).
+    ///   - strictAllowlist: Deny hosts not in `allowedDomains` instead of prompting.
+    ///   - tlsTerminate: Experimental. Lets the sandbox's proxy see HTTPS request bodies.
     case values(
         allowUnixSockets: [String]? = nil,
         allowAllUnixSockets: Bool? = nil,
@@ -600,14 +610,17 @@ public enum SandboxNetworkConfig: Sendable, Codable, Equatable {
         allowedDomains: [String]? = nil,
         deniedDomains: [String]? = nil,
         allowManagedDomainsOnly: Bool? = nil,
-        allowMachLookup: [String]? = nil
+        allowMachLookup: [String]? = nil,
+        strictAllowlist: Bool? = nil,
+        tlsTerminate: SandboxTlsTerminateConfig? = nil
     )
 
     public var jsonObject: [String: Any] {
         switch self {
         case .values(
             let allowUnixSockets, let allowAllUnixSockets, let allowLocalBinding, let httpProxyPort, let socksProxyPort,
-            let allowedDomains, let deniedDomains, let allowManagedDomainsOnly, let allowMachLookup
+            let allowedDomains, let deniedDomains, let allowManagedDomainsOnly, let allowMachLookup,
+            let strictAllowlist, let tlsTerminate
         ):
             var result: [String: Any] = [:]
             if let allowedDomains { result["allowedDomains"] = allowedDomains }
@@ -619,6 +632,8 @@ public enum SandboxNetworkConfig: Sendable, Codable, Equatable {
             if let allowMachLookup { result["allowMachLookup"] = allowMachLookup }
             if let httpProxyPort { result["httpProxyPort"] = httpProxyPort }
             if let socksProxyPort { result["socksProxyPort"] = socksProxyPort }
+            if let strictAllowlist { result["strictAllowlist"] = strictAllowlist }
+            if let tlsTerminate { result["tlsTerminate"] = sandboxJSONObject(tlsTerminate) }
             return result
         }
     }
@@ -628,6 +643,10 @@ public enum SandboxNetworkConfig: Sendable, Codable, Equatable {
 /// command) mapped to substrings of the violation text.
 public typealias SandboxIgnoreViolations = [String: [String]]
 
+/// How Claude Code sandboxes Bash commands: whether the sandbox is on, and what
+/// sandboxed commands may read, write and reach. Claude Code's own tools follow
+/// permission rules instead. See ``ClaudeAgentOptions/sandbox`` for how this
+/// combines with ``ClaudeAgentOptions/settings``.
 public struct SandboxSettings: Sendable, Codable, Equatable {
     public let enabled: Bool?
     public let autoAllowBashIfSandboxed: Bool?
@@ -636,6 +655,16 @@ public struct SandboxSettings: Sendable, Codable, Equatable {
     public let network: SandboxNetworkConfig?
     public let ignoreViolations: SandboxIgnoreViolations?
     public let enableWeakerNestedSandbox: Bool?
+    /// Exit at startup when the sandbox is enabled but cannot start, instead of
+    /// running commands unsandboxed with a warning.
+    public let failIfUnavailable: Bool?
+    public let filesystem: SandboxFilesystemConfig?
+    public let credentials: SandboxCredentialsConfig?
+    /// macOS only: allow access to the trustd service. Reduces security.
+    public let enableWeakerNetworkIsolation: Bool?
+    /// macOS only: allow Apple Events, which can launch applications outside the sandbox.
+    public let allowAppleEvents: Bool?
+    public let ripgrep: SandboxRipgrepConfig?
 
     public init(
         enabled: Bool? = nil,
@@ -644,7 +673,13 @@ public struct SandboxSettings: Sendable, Codable, Equatable {
         allowUnsandboxedCommands: Bool? = nil,
         network: SandboxNetworkConfig? = nil,
         ignoreViolations: SandboxIgnoreViolations? = nil,
-        enableWeakerNestedSandbox: Bool? = nil
+        enableWeakerNestedSandbox: Bool? = nil,
+        failIfUnavailable: Bool? = nil,
+        filesystem: SandboxFilesystemConfig? = nil,
+        credentials: SandboxCredentialsConfig? = nil,
+        enableWeakerNetworkIsolation: Bool? = nil,
+        allowAppleEvents: Bool? = nil,
+        ripgrep: SandboxRipgrepConfig? = nil
     ) {
         self.enabled = enabled
         self.autoAllowBashIfSandboxed = autoAllowBashIfSandboxed
@@ -653,6 +688,12 @@ public struct SandboxSettings: Sendable, Codable, Equatable {
         self.network = network
         self.ignoreViolations = ignoreViolations
         self.enableWeakerNestedSandbox = enableWeakerNestedSandbox
+        self.failIfUnavailable = failIfUnavailable
+        self.filesystem = filesystem
+        self.credentials = credentials
+        self.enableWeakerNetworkIsolation = enableWeakerNetworkIsolation
+        self.allowAppleEvents = allowAppleEvents
+        self.ripgrep = ripgrep
     }
 
     var jsonObject: [String: Any] {
@@ -664,6 +705,12 @@ public struct SandboxSettings: Sendable, Codable, Equatable {
         if let network { result["network"] = network.jsonObject }
         if let ignoreViolations { result["ignoreViolations"] = ignoreViolations }
         if let enableWeakerNestedSandbox { result["enableWeakerNestedSandbox"] = enableWeakerNestedSandbox }
+        if let failIfUnavailable { result["failIfUnavailable"] = failIfUnavailable }
+        if let filesystem { result["filesystem"] = sandboxJSONObject(filesystem) }
+        if let credentials { result["credentials"] = sandboxJSONObject(credentials) }
+        if let enableWeakerNetworkIsolation { result["enableWeakerNetworkIsolation"] = enableWeakerNetworkIsolation }
+        if let allowAppleEvents { result["allowAppleEvents"] = allowAppleEvents }
+        if let ripgrep { result["ripgrep"] = sandboxJSONObject(ripgrep) }
         return result
     }
 }
@@ -718,14 +765,14 @@ public struct ThinkingConfig: Sendable, Equatable {
         var arguments: [String]
         switch mode {
         case .adaptive:
-            arguments = ["--thinking", "adaptive"]
+            arguments = ["--thinking=adaptive"]
         case .enabled(let budgetTokens):
-            arguments = ["--max-thinking-tokens", String(budgetTokens)]
+            arguments = ["--max-thinking-tokens=\(budgetTokens)"]
         case .disabled:
-            return ["--thinking", "disabled"]
+            return ["--thinking=disabled"]
         }
         if let display {
-            arguments.append(contentsOf: ["--thinking-display", display.rawValue])
+            arguments.append("--thinking-display=\(display.rawValue)")
         }
         return arguments
     }
@@ -910,6 +957,13 @@ public struct ClaudeAgentOptions: Sendable, Equatable {
     public var forkSession: Bool
     public var agents: [String: AgentDefinition]
     public var settingSources: [SettingSource]?
+    /// Merged key by key over a `sandbox` block in `settings`: keys set here
+    /// win. `filesystem.denyRead` / `denyWrite`, `network.deniedDomains` and
+    /// `credentials.files` / `envVars` are combined instead, while `ripgrep`
+    /// and `network.tlsTerminate` are replaced whole. `filesystem.disabled` and
+    /// proxy ports from `settings` are dropped when they would defeat the
+    /// limits set here. Settings that cannot be loaded throw
+    /// ``ClaudeAgentError/connectionFailed(_:)``.
     public var sandbox: SandboxSettings?
     public var plugins: [SdkPluginConfig]
     public var thinking: ThinkingConfig?
@@ -950,6 +1004,11 @@ public struct ClaudeAgentOptions: Sendable, Equatable {
     /// Timeout for each store call while preparing a store-backed resume, in
     /// milliseconds; `0` disables it.
     public var loadTimeoutMS: Int
+    /// In auto mode, send tool calls its safety check cannot reach to
+    /// `canUseTool` (with ``ToolPermissionContext/autoModeUnchecked`` set)
+    /// instead of refusing them. Turn this on only if a person answers
+    /// `canUseTool`. Requires Claude Code 2.1.339+; older versions ignore it.
+    public var askWhenAutoModeCannotCheck: Bool
 
     public init(
         tools: ToolsConfiguration? = nil,
@@ -1002,8 +1061,10 @@ public struct ClaudeAgentOptions: Sendable, Equatable {
         clientApp: String? = nil,
         sessionStore: (any SessionStore)? = nil,
         sessionStoreFlush: SessionStoreFlushMode = .batched,
-        loadTimeoutMS: Int = 60_000
+        loadTimeoutMS: Int = 60_000,
+        askWhenAutoModeCannotCheck: Bool = false
     ) {
+        self.askWhenAutoModeCannotCheck = askWhenAutoModeCannotCheck
         self.sessionStore = sessionStore
         self.sessionStoreFlush = sessionStoreFlush
         self.loadTimeoutMS = loadTimeoutMS
@@ -1105,7 +1166,8 @@ public struct ClaudeAgentOptions: Sendable, Equatable {
             // Stores are compared by presence only, like handler closures.
             (lhs.sessionStore == nil) == (rhs.sessionStore == nil) &&
             lhs.sessionStoreFlush == rhs.sessionStoreFlush &&
-            lhs.loadTimeoutMS == rhs.loadTimeoutMS
+            lhs.loadTimeoutMS == rhs.loadTimeoutMS &&
+            lhs.askWhenAutoModeCannotCheck == rhs.askWhenAutoModeCannotCheck
     }
 }
 
