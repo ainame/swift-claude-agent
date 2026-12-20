@@ -42,6 +42,7 @@ ALIASES: dict[str, list[str]] = {
     "add_dirs": ["addDirectories"],
     "extra_args": ["extraArguments"],
     "debug_stderr": ["stderrHandler"],
+    "SDKControlSetPermissionModeResponse": ["setPermissionMode"],
     "CLINotFoundError": ["cliNotFound"],
     "CLIJSONDecodeError": ["invalidJSONLine"],
     "ProcessError": ["processExited"],

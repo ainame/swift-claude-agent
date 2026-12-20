@@ -93,6 +93,7 @@ You can also handle `.assistant` for tool use blocks, `.system` and `.taskUpdate
 
 - Set the working directory, model, system prompt and tool lists in `ClaudeAgentOptions`. Use `permissionMode` (for example `.acceptEdits`) when a task needs to edit files.
 - Supply `canUseTool` to decide each tool request in your own code, and `hooks` to observe or change tool calls and other events. `TypedHookInput` and `HookSpecificOutput` give typed access to hook payloads.
+- Set `sandbox` to limit what Bash commands can read, write and reach. It is merged with any `sandbox` block in `settings`.
 - Register Swift functions as tools with `createSDKMCPServer` and `.sdk(name:server:)` in `mcpServers`. External stdio, SSE and HTTP MCP servers are supported too.
 - Set `outputFormat` with a JSON schema when you need structured output; the result carries it in `structuredOutput`.
 - Read past sessions with `ClaudeAgent.listSessions` and `getSessionMessages`, and rename, tag, fork or delete them. Missing sessions return empty arrays.
@@ -110,6 +111,6 @@ Clone with `--recurse-submodules` to get the vendored upstream SDK under `vendor
 
 ## Compatibility and license
 
-The API is under active development and may change between releases. Version 0.2.189 tracks Claude Agent SDK for Python `v0.2.189` (commit `6c1b03f`). See the [changelog](CHANGELOG.md) for changes and the [upstream reference](UPSTREAM.md) for parity coverage and intentional differences. Windows is currently unsupported.
+The API is under active development and may change between releases. Version 0.2.189 tracks Claude Agent SDK for Python `v0.2.189` (commit `6c1b03f`); `main` now tracks `v0.2.200` (commit `a1ee244`). See the [changelog](CHANGELOG.md) for changes and the [upstream reference](UPSTREAM.md) for parity coverage and intentional differences. Windows is currently unsupported.
 
 This project is a Swift port of [anthropics/claude-agent-sdk-python](https://github.com/anthropics/claude-agent-sdk-python), distributed under the [MIT License](LICENSE). See [NOTICE](NOTICE) for attribution.
