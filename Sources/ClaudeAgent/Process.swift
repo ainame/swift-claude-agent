@@ -151,7 +151,11 @@ actor ClaudeAgentProcess {
             if !materializedHandedOff { materialized?.cleanup() }
         }
         if let materialized {
-            options.env["CLAUDE_CONFIG_DIR"] = materialized.configDirectory.path
+            options.env = materializedEnvironment(
+                options.env,
+                configDirectory: materialized.configDirectory.path,
+                inherited: ProcessInfo.processInfo.environment
+            )
             options.resume = materialized.resumeSessionID
             options.continueConversation = false
         }
@@ -301,8 +305,11 @@ actor ClaudeAgentProcess {
         _ = try await sendControlRequest(["subtype": "interrupt"])
     }
 
-    func setPermissionMode(_ mode: PermissionMode) async throws {
-        _ = try await sendControlRequest(["subtype": "set_permission_mode", "mode": mode.rawValue])
+    func setPermissionMode(_ mode: PermissionMode) async throws -> PermissionMode? {
+        let response = try await sendControlRequest(["subtype": "set_permission_mode", "mode": mode.rawValue])
+        guard let current = response["mode"]?.stringValue else { return nil }
+        // "manual" is Claude Code's alias for "default".
+        return current == "manual" ? .default : PermissionMode(rawValue: current)
     }
 
     func setModel(_ model: String?) async throws {
@@ -407,6 +414,9 @@ actor ClaudeAgentProcess {
         }
         if options.forwardSubagentText {
             request["forwardSubagentText"] = true
+        }
+        if options.askWhenAutoModeCannotCheck {
+            request["askWhenAutoModeCannotCheck"] = true
         }
         let response = try await sendControlRequest(request)
         // A hook set to fail closed must not silently fail open: a CLI that does
@@ -735,7 +745,8 @@ actor ClaudeAgentProcess {
             decisionReason: request["decision_reason"]?.stringValue,
             title: request["title"]?.stringValue,
             displayName: request["display_name"]?.stringValue,
-            description: request["description"]?.stringValue
+            description: request["description"]?.stringValue,
+            autoModeUnchecked: request["auto_mode_unchecked"]?.boolValue == true
         )
         let result = try await callback(toolName, input, context)
         switch result {
@@ -751,7 +762,9 @@ actor ClaudeAgentProcess {
         case .deny(let message, let interrupt):
             var response: [String: Any] = [
                 "behavior": "deny",
-                "message": message,
+                // The message can end up in an error tool result, and the API
+                // refuses one with empty content.
+                "message": message.allSatisfy(\.isWhitespace) ? "Permission to use \(toolName) has been denied." : message,
             ]
             if interrupt {
                 response["interrupt"] = true
@@ -966,80 +979,90 @@ actor ClaudeAgentProcess {
         return .name("claude")
     }
 
+    /// One `--flag=value` argument: the CLI cannot read a value that is empty
+    /// or begins with dashes as another option.
+    private static func flag(_ name: String, _ value: String) -> String {
+        "\(name)=\(value)"
+    }
+
     private func buildArguments() throws -> [String] {
         var arguments = ["--output-format", "stream-json", "--verbose", "--input-format", "stream-json"]
 
         switch options.systemPrompt {
         case nil:
-            arguments.append(contentsOf: ["--system-prompt", ""])
+            arguments.append(Self.flag("--system-prompt", ""))
         case .text(let text)?:
-            arguments.append(contentsOf: ["--system-prompt", text])
+            arguments.append(Self.flag("--system-prompt", text))
         case .custom(let prompt, _)?:
-            arguments.append(contentsOf: ["--system-prompt", prompt])
+            arguments.append(Self.flag("--system-prompt", prompt))
         case .file(let path)?:
-            arguments.append(contentsOf: ["--system-prompt-file", path])
+            arguments.append(Self.flag("--system-prompt-file", path))
         case .preset(let preset)?:
             if let append = preset.append {
-                arguments.append(contentsOf: ["--append-system-prompt", append])
+                arguments.append(Self.flag("--append-system-prompt", append))
             }
         }
         if let tools = options.tools {
             switch tools {
             case .list(let toolNames):
-                arguments.append(contentsOf: ["--tools", toolNames.joined(separator: ",")])
+                arguments.append(Self.flag("--tools", toolNames.joined(separator: ",")))
             case .preset:
-                arguments.append(contentsOf: ["--tools", "default"])
+                arguments.append(Self.flag("--tools", "default"))
             }
         }
 
         let (allowedTools, settingSources) = try Self.applySkillsDefaults(options)
         if !allowedTools.isEmpty {
-            arguments.append(contentsOf: ["--allowedTools", allowedTools.joined(separator: ",")])
+            arguments.append(Self.flag("--allowedTools", allowedTools.joined(separator: ",")))
         }
         if let maxTurns = options.maxTurns {
-            arguments.append(contentsOf: ["--max-turns", String(maxTurns)])
+            arguments.append(Self.flag("--max-turns", String(maxTurns)))
         }
         if let maxBudgetUSD = options.maxBudgetUSD {
-            arguments.append(contentsOf: ["--max-budget-usd", String(maxBudgetUSD)])
+            arguments.append(Self.flag("--max-budget-usd", String(maxBudgetUSD)))
         }
         if !options.disallowedTools.isEmpty {
-            arguments.append(contentsOf: ["--disallowedTools", options.disallowedTools.joined(separator: ",")])
+            arguments.append(Self.flag("--disallowedTools", options.disallowedTools.joined(separator: ",")))
         }
         if let taskBudget = options.taskBudget {
-            arguments.append(contentsOf: ["--task-budget", String(taskBudget.total)])
+            arguments.append(Self.flag("--task-budget", String(taskBudget.total)))
         }
         if let model = options.model {
-            arguments.append(contentsOf: ["--model", model])
+            arguments.append(Self.flag("--model", model))
         }
         if let fallbackModel = options.fallbackModel {
-            arguments.append(contentsOf: ["--fallback-model", fallbackModel])
+            arguments.append(Self.flag("--fallback-model", fallbackModel))
         }
         if !options.betas.isEmpty {
-            arguments.append(contentsOf: ["--betas", options.betas.map(\.rawValue).joined(separator: ",")])
+            arguments.append(Self.flag("--betas", options.betas.map(\.rawValue).joined(separator: ",")))
         }
 
         let permissionPromptToolName = options.canUseTool != nil ? "stdio" : options.permissionPromptToolName
         if let permissionPromptToolName {
-            arguments.append(contentsOf: ["--permission-prompt-tool", permissionPromptToolName])
+            arguments.append(Self.flag("--permission-prompt-tool", permissionPromptToolName))
         }
         if let permissionMode = options.permissionMode {
-            arguments.append(contentsOf: ["--permission-mode", permissionMode.rawValue])
+            arguments.append(Self.flag("--permission-mode", permissionMode.rawValue))
         }
-        if options.continueConversation {
+        // With a store, only the store decides what to continue: a session it has
+        // was already rewritten to `resume`. Otherwise start fresh rather than
+        // continue a local transcript the store never saw.
+        if options.continueConversation, options.sessionStore == nil {
             arguments.append("--continue")
         }
-        // Equals form: a dash-leading value can never be parsed as a separate flag.
         if let resume = options.resume, !resume.isEmpty {
             arguments.append("--resume=\(resume)")
         }
         if let sessionID = options.sessionID, !sessionID.isEmpty {
             arguments.append("--session-id=\(sessionID)")
         }
-        if let settingsValue = try buildSettingsValue() {
-            arguments.append(contentsOf: ["--settings", settingsValue])
+        if let settingsValue = try buildSettingsValue(), !settingsValue.isEmpty {
+            // Two arguments: old CLIs ignore `--settings=<value>`. Only a path can
+            // begin with "-", and "./" keeps it the same file.
+            arguments.append(contentsOf: ["--settings", settingsValue.hasPrefix("-") ? "./\(settingsValue)" : settingsValue])
         }
         for directory in options.addDirectories {
-            arguments.append(contentsOf: ["--add-dir", directory])
+            arguments.append(Self.flag("--add-dir", directory))
         }
         if !options.mcpServers.isEmpty {
             let encodedServers = options.mcpServers.mapValues(\.cliRepresentation)
@@ -1074,11 +1097,14 @@ actor ClaudeAgentProcess {
             arguments.append("--setting-sources=\(settingSources.map(\.rawValue).joined(separator: ","))")
         }
         for plugin in options.plugins {
-            arguments.append(contentsOf: ["--plugin-dir", plugin.path])
+            arguments.append(Self.flag("--plugin-dir", plugin.path))
         }
 
         for key in options.extraArguments.keys.sorted() {
             guard let value = options.extraArguments[key] else { continue }
+            // Already merged by buildSettingsValue; the CLI reads only the last
+            // --settings, so a second one would drop the sandbox.
+            if key == "settings", options.sandbox != nil { continue }
             switch value {
             case .flag:
                 arguments.append("--\(key)")
@@ -1094,16 +1120,16 @@ actor ClaudeAgentProcess {
         if let thinking = options.thinking {
             arguments.append(contentsOf: thinking.cliArguments)
         } else if let maxThinkingTokens = options.maxThinkingTokens {
-            arguments.append(contentsOf: ["--max-thinking-tokens", String(maxThinkingTokens)])
+            arguments.append(Self.flag("--max-thinking-tokens", String(maxThinkingTokens)))
         }
         if let effort = options.effort {
-            arguments.append(contentsOf: ["--effort", effort.rawValue])
+            arguments.append(Self.flag("--effort", effort.rawValue))
         }
         if let outputFormat = options.outputFormat {
             switch outputFormat {
             case .jsonSchema(let schema):
                 let data = try JSONSerialization.data(withJSONObject: schema.mapValues(\.foundationValue))
-                arguments.append(contentsOf: ["--json-schema", String(decoding: data, as: UTF8.self)])
+                arguments.append(Self.flag("--json-schema", String(decoding: data, as: UTF8.self)))
             }
         }
 
@@ -1284,36 +1310,47 @@ actor ClaudeAgentProcess {
         return try JSONDecoder().decode(MCPStatusResponse.self, from: data)
     }
 
+    /// The `--settings` value. With `sandbox` set, the settings (or an extra
+    /// `settings` argument) are loaded and merged into one JSON string; settings
+    /// that cannot be loaded throw, since launching without them would drop the
+    /// caller's permission rules and hooks.
     private func buildSettingsValue() throws -> String? {
-        let hasSettings = options.settings != nil
-        let hasSandbox = options.sandbox != nil
-        if !hasSettings && !hasSandbox {
-            return nil
-        }
-        if hasSettings && !hasSandbox {
+        guard let sandbox = options.sandbox else {
             return options.settings
         }
-
-        var object: [String: Any] = [:]
-        if let settings = options.settings {
-            if settings.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{") {
-                if let data = settings.data(using: .utf8),
-                   let parsed = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                    object = parsed
-                }
-            } else if FileManager.default.fileExists(atPath: settings),
-                      let data = FileManager.default.contents(atPath: settings),
-                      let parsed = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                object = parsed
-            } else {
-                return settings
-            }
+        var settings = options.settings
+        if settings == nil, case .value(let extra)? = options.extraArguments["settings"] {
+            settings = extra
         }
-        if let sandbox = options.sandbox {
-            object["sandbox"] = sandbox.jsonObject
-        }
+        var object = try settings.map(loadSettingsObject) ?? [:]
+        object["sandbox"] = mergeSandboxSettings(base: object["sandbox"], option: sandbox.jsonObject)
         let data = try JSONSerialization.data(withJSONObject: object)
         return String(decoding: data, as: UTF8.self)
+    }
+
+    private func loadSettingsObject(_ settings: String) throws -> [String: Any] {
+        let value = settings.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Malformed inline JSON can hold secrets, so never quote it in an error.
+        let source = value.contains("{") ? "the settings value" : "\"\(value)\""
+        var data: Data
+        if value.hasPrefix("{"), value.hasSuffix("}") {
+            data = Data(value.utf8)
+        } else {
+            // A file path. Read it as the CLI does: relative to its working
+            // directory, and with or without a BOM.
+            let base = URL(fileURLWithPath: options.cwd ?? FileManager.default.currentDirectoryPath, isDirectory: true)
+            guard let contents = try? Data(contentsOf: URL(fileURLWithPath: value, relativeTo: base)) else {
+                throw ClaudeAgentError.connectionFailed("Failed to load settings: cannot read \(source)")
+            }
+            data = contents.starts(with: [0xEF, 0xBB, 0xBF]) ? Data(contents.dropFirst(3)) : contents
+        }
+        guard let parsed = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
+            throw ClaudeAgentError.connectionFailed("Failed to load settings: \(source) is not valid JSON")
+        }
+        guard let object = parsed as? [String: Any] else {
+            throw ClaudeAgentError.connectionFailed("Failed to load settings: \(source) must contain a JSON object")
+        }
+        return object
     }
 
     private func encodeAgents() throws -> [String: Any] {

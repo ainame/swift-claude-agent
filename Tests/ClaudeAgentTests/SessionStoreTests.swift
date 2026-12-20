@@ -241,6 +241,21 @@ struct SessionStoreTests {
     }
 
     @Test
+    func materializedResumeKeepsTheCallersCredentialStoreEntry() {
+        func storage(_ options: [String: String], _ inherited: [String: String]) -> String? {
+            let result = materializedEnvironment(options, configDirectory: "/tmp/resume", inherited: inherited)
+            #expect(result["CLAUDE_CONFIG_DIR"] == "/tmp/resume")
+            return result["CLAUDE_SECURESTORAGE_CONFIG_DIR"]
+        }
+        #expect(storage([:], [:]) == "")
+        #expect(storage([:], ["CLAUDE_CONFIG_DIR": "/inherited"]) == "/inherited")
+        #expect(storage(["CLAUDE_CONFIG_DIR": "/option"], ["CLAUDE_CONFIG_DIR": "/inherited", "CLAUDE_SECURESTORAGE_CONFIG_DIR": "/other"]) == "/option")
+        // An inherited value already reaches the CLI; an explicit one is kept.
+        #expect(storage([:], ["CLAUDE_SECURESTORAGE_CONFIG_DIR": "/other"]) == nil)
+        #expect(storage(["CLAUDE_CONFIG_DIR": "/option", "CLAUDE_SECURESTORAGE_CONFIG_DIR": "/mine"], [:]) == "/mine")
+    }
+
+    @Test
     func rejectsFileCheckpointingWithAStore() async throws {
         let fixture = try #require(mockClaudeCLIPath())
         let options = ClaudeAgentOptions(cliPath: fixture, enableFileCheckpointing: true, skipVersionCheck: true, sessionStore: InMemorySessionStore())
