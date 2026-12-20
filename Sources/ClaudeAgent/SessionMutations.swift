@@ -173,6 +173,9 @@ func buildForkLines(
         forked["timestamp"] = index == writable.count - 1 ? now : (original["timestamp"] ?? now)
         forked["isSidechain"] = false
         forked["forkedFrom"] = ["sessionId": sessionID, "messageUuid": originalUUID]
+        if let metadata = original["compactMetadata"] as? [String: Any] {
+            forked["compactMetadata"] = remapCompactMetadata(metadata, uuidMapping: uuidMapping, forkEnd: upToMessageID)
+        }
         for key in ["teamName", "agentName", "slug", "sourceToolAssistantUUID"] {
             forked.removeValue(forKey: key)
         }
@@ -198,6 +201,32 @@ func buildForkLines(
     )
 
     return (forkedSessionID, lines)
+}
+
+/// Points a compaction's lists of kept messages at the fork's UUIDs, or resume
+/// would lose those messages. A fork cut at or before the anchor (normally the
+/// summary) has no place for them, so its list stays unchanged and the CLI
+/// skips it.
+private func remapCompactMetadata(
+    _ metadata: [String: Any],
+    uuidMapping: [String: String],
+    forkEnd: String?
+) -> [String: Any] {
+    func remap(_ value: Any) -> Any {
+        if let list = value as? [Any] { return list.map(remap) }
+        if let string = value as? String { return uuidMapping[string] ?? string }
+        return value
+    }
+    var result = metadata
+    for key in ["preservedMessages", "preservedSegment"] {
+        guard let kept = metadata[key] as? [String: Any],
+              let anchor = kept["anchorUuid"] as? String,
+              uuidMapping[anchor] != nil,
+              anchor != forkEnd
+        else { continue }
+        result[key] = kept.mapValues(remap)
+    }
+    return result
 }
 
 // MARK: Helpers

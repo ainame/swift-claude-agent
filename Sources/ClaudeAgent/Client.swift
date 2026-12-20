@@ -55,7 +55,10 @@ public actor ClaudeAgentClient {
         try await process.interrupt()
     }
 
-    public func setPermissionMode(_ mode: PermissionMode) async throws {
+    /// Changes the permission mode and returns the mode now in effect, which
+    /// can differ from the one requested. `nil` when the CLI does not report it.
+    @discardableResult
+    public func setPermissionMode(_ mode: PermissionMode) async throws -> PermissionMode? {
         try await process.setPermissionMode(mode)
     }
 

@@ -14,6 +14,31 @@ struct MaterializedResume: Sendable {
     }
 }
 
+private let secureStorageDirectoryVariable = "CLAUDE_SECURESTORAGE_CONFIG_DIR"
+
+/// The options environment for a materialized resume: points the CLI at the
+/// temporary config directory while it keeps using the caller's login in the
+/// OS credential store.
+func materializedEnvironment(
+    _ optionEnvironment: [String: String],
+    configDirectory: String,
+    inherited: [String: String]
+) -> [String: String] {
+    var result = optionEnvironment
+    result["CLAUDE_CONFIG_DIR"] = configDirectory
+    if optionEnvironment[secureStorageDirectoryVariable] == nil {
+        // Either variable in the options beats an inherited one, so an inherited
+        // value cannot select a different account's login.
+        if let callerDirectory = optionEnvironment["CLAUDE_CONFIG_DIR"] {
+            result[secureStorageDirectoryVariable] = callerDirectory
+        } else if inherited[secureStorageDirectoryVariable] == nil {
+            // "" selects the default entry, used when CLAUDE_CONFIG_DIR is unset.
+            result[secureStorageDirectoryVariable] = inherited["CLAUDE_CONFIG_DIR"] ?? ""
+        }
+    }
+    return result
+}
+
 /// Rejects option combinations that cannot work with a session store.
 func validateSessionStoreOptions(_ options: ClaudeAgentOptions) throws {
     guard options.sessionStore != nil else { return }

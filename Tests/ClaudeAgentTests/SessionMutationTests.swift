@@ -116,4 +116,26 @@ extension SessionHelperTests {
             }
         }
     }
+
+    @Test(arguments: [(nil, true), ("after", true), ("summary", false), ("boundary", false)] as [(String?, Bool)])
+    func forkRemapsMessagesKeptByCompaction(upTo: String?, remapped: Bool) throws {
+        let kept: [String: Any] = ["anchorUuid": "summary", "uuids": ["kept"], "allUuids": ["kept"]]
+        let segment: [String: Any] = ["headUuid": "kept", "anchorUuid": "summary", "tailUuid": "kept"]
+        let entries: [[String: Any]] = [
+            ["type": "user", "uuid": "kept", "message": ["role": "user", "content": "one\u{2028}two\u{85}three"]],
+            ["type": "system", "uuid": "boundary", "compactMetadata": ["trigger": "manual", "preservedMessages": kept, "preservedSegment": segment]],
+            ["type": "user", "uuid": "summary", "parentUuid": "boundary"],
+            ["type": "user", "uuid": "after", "parentUuid": "summary"],
+        ]
+        let fork = try buildForkLines(entries: entries, sessionID: "s", upToMessageID: upTo, title: "t", deriveTitle: { nil })
+        let forked = try fork.lines.map { try parseJSONObject($0) }
+        #expect(forked[0]["message"]?.objectValue?["content"] == .string("one\u{2028}two\u{85}three"))
+
+        let metadata = try #require(forked[1]["compactMetadata"]?.objectValue)
+        let keptID = remapped ? try #require(forked[0]["uuid"]) : .string("kept")
+        let anchorID = remapped ? try #require(forked[2]["uuid"]) : .string("summary")
+        #expect(metadata["trigger"] == .string("manual"))
+        #expect(metadata["preservedMessages"] == .object(["anchorUuid": anchorID, "uuids": .array([keptID]), "allUuids": .array([keptID])]))
+        #expect(metadata["preservedSegment"] == .object(["headUuid": keptID, "anchorUuid": anchorID, "tailUuid": keptID]))
+    }
 }
