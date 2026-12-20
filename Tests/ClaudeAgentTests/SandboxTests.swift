@@ -72,6 +72,14 @@ struct SandboxTests {
     }
 
     @Test
+    func pathsThatDifferOnlyInNormalizationAreBothKept() throws {
+        let base: [String: Any] = ["filesystem": ["denyRead": ["/tmp/caf\u{E9}"]]]
+        let option = SandboxSettings(filesystem: .init(denyRead: ["/tmp/cafe\u{301}"]))
+        let result = mergeSandboxSettings(base: base, option: option.jsonObject)
+        #expect(((result["filesystem"] as? [String: Any])?["denyRead"] as? [Any])?.count == 2)
+    }
+
+    @Test
     func ripgrepAndTLSTerminateAreReplacedWhole() throws {
         let result = try merged(
             #"{"ripgrep":{"command":"/opt/rg","args":["--hidden"]},"network":{"tlsTerminate":{"caCertPath":"/a.pem","caKeyPath":"/a.key"}}}"#,
