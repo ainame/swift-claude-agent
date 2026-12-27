@@ -56,7 +56,8 @@ public actor ClaudeAgentClient {
     }
 
     /// Changes the permission mode and returns the mode now in effect, which
-    /// can differ from the one requested. `nil` when the CLI does not report it.
+    /// can differ from the one requested. `nil` when the CLI does not report it
+    /// or reports a mode this SDK does not know.
     @discardableResult
     public func setPermissionMode(_ mode: PermissionMode) async throws -> PermissionMode? {
         try await process.setPermissionMode(mode)

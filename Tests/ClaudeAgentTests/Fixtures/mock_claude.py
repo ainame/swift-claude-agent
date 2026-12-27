@@ -64,7 +64,8 @@ def main():
         for root, _dirs, files in os.walk(projects):
             for name in files:
                 found.append(os.path.relpath(os.path.join(root, name), projects))
-        log(json.dumps({"resume": {"session": resume_arg, "files": sorted(found)}}))
+        config = sorted(os.listdir(config_dir))
+        log(json.dumps({"resume": {"session": resume_arg, "files": sorted(found), "config": config}}))
 
     def emit_mirror(entries):
         if not mirror_enabled or not config_dir:

@@ -46,13 +46,15 @@ public struct SandboxFilesystemConfig: Sendable, Codable, Equatable {
 }
 
 /// `deny` withholds the credential; `mask` shows sandboxed commands a
-/// placeholder that the proxy swaps for the real value on the way out.
+/// placeholder that the proxy swaps for the real value on the way out. For
+/// files, `mask` works like `deny` on macOS and Windows.
 public enum SandboxCredentialMode: String, Sendable, Codable, Equatable {
     case deny
     case mask
 }
 
-/// What to do when a credential entry's `extract` pattern matches nothing.
+/// What to do when a credential entry's `extract` pattern matches nothing. The
+/// CLI defaults to `warn`, which leaves the credential readable.
 public enum SandboxExtractNoMatch: String, Sendable, Codable, Equatable {
     /// Leave the credential unmasked.
     case warn

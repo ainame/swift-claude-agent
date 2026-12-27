@@ -241,6 +241,41 @@ struct SessionStoreTests {
     }
 
     @Test
+    func retryAfterAFailedStartStillUsesTheCallersConfigDirectory() async throws {
+        let fixture = try #require(mockClaudeCLIPath())
+        let workspace = makeTemporaryDirectory()
+        let configDirectory = makeTemporaryDirectory()
+        try Data(#"{"permissions":{"deny":["Read"]}}"#.utf8).write(to: configDirectory.appendingPathComponent("settings.json"))
+        let logURL = makeTemporaryDirectory().appendingPathComponent("mock.log")
+        let store = InMemorySessionStore()
+        let key = SessionKey(projectKey: ClaudeAgent.projectKey(forDirectory: workspace.path), sessionID: sid)
+        try await store.append(sampleEntries(), for: key)
+
+        let client = ClaudeAgentClient(options: ClaudeAgentOptions(
+            cliPath: fixture,
+            cwd: workspace.path,
+            resume: sid,
+            settings: "late.json",
+            env: ["MOCK_LOG_PATH": logURL.path, "CLAUDE_CONFIG_DIR": configDirectory.path],
+            sandbox: SandboxSettings(enabled: true),
+            skipVersionCheck: true,
+            sessionStore: store
+        ))
+        await #expect(throws: ClaudeAgentError.self) { try await client.connect() }
+
+        try Data("{}".utf8).write(to: workspace.appendingPathComponent("late.json"))
+        try await client.connect()
+        try await client.disconnect()
+
+        let entries = try readMockLogEntries(at: logURL)
+        let resume = try #require(entries.first { $0["resume"] != nil }?["resume"]?.objectValue)
+        let config = resume["config"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        #expect(config.contains("settings.json"))
+        let environment = try #require(entries.first { $0["env"] != nil }?["env"]?.objectValue)
+        #expect(environment["CLAUDE_SECURESTORAGE_CONFIG_DIR"]?.stringValue == configDirectory.path)
+    }
+
+    @Test
     func materializedResumeKeepsTheCallersCredentialStoreEntry() {
         func storage(_ options: [String: String], _ inherited: [String: String]) -> String? {
             let result = materializedEnvironment(options, configDirectory: "/tmp/resume", inherited: inherited)

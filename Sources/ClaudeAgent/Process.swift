@@ -145,10 +145,17 @@ actor ClaudeAgentProcess {
         try validateSessionStoreOptions(options)
         // Load a store-backed resume into a temporary config dir before spawning.
         let materialized = try await materializeResumeSession(options)
-        // Until the subprocess task owns the temp dir, remove it on any early failure.
+        // Until the subprocess task owns the temp dir, remove it on any early
+        // failure, and restore the options that point at it so that a retry
+        // reads the caller's config dir again.
+        let callerOptions = options
         var materializedHandedOff = false
         defer {
-            if !materializedHandedOff { materialized?.cleanup() }
+            if !materializedHandedOff {
+                materialized?.cleanup()
+                options = callerOptions
+                mirrorBatcher = nil
+            }
         }
         if let materialized {
             options.env = materializedEnvironment(
@@ -170,7 +177,7 @@ actor ClaudeAgentProcess {
                 }
             )
         }
-        let mirrorBatcher = self.mirrorBatcher
+        let activeMirrorBatcher = mirrorBatcher
 
         let arguments = try buildArguments()
         let executable = try resolveExecutable()
@@ -236,12 +243,12 @@ actor ClaudeAgentProcess {
                 }
             } catch {
                 // Entries mirrored before a failure are still delivered.
-                await mirrorBatcher?.flush()
+                await activeMirrorBatcher?.flush()
                 throw error
             }
 
             // Deliver any mirrored entries still buffered before the stream ends.
-            await mirrorBatcher?.flush()
+            await activeMirrorBatcher?.flush()
             if result.terminationStatus.isSuccess {
                 self.failPendingRequestsIfNeeded(nil)
                 await self.relay.finish()

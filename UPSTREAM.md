@@ -44,7 +44,7 @@ On 2026-12-20 the audit reported 460/465 items at `v0.2.200`. Besides the three 
 | Sandbox and settings | Merge instead of replace (#1500); `SandboxFilesystemConfig`, `SandboxCredentialsConfig`, `SandboxCredentialFileEntry`, `SandboxCredentialEnvVarEntry`, `SandboxAwsPair`, `SandboxSigv4Config`, `SandboxRipgrepConfig`, `SandboxTlsTerminateConfig`; new `SandboxSettings` and `SandboxNetworkConfig` fields | **Implemented** (2026-12-20) in `Sandbox.swift`. Settings that cannot be loaded now throw instead of dropping the sandbox. |
 | Permissions | `ask_when_auto_mode_cannot_check`, `auto_mode_unchecked` (#1626); default message for a blank deny (#1504); `set_permission_mode` returns the mode in effect (#1648) | **Implemented** (2026-12-20). `setPermissionMode` returns `PermissionMode?` directly. |
 | Session store resume | No `--continue` when the store has nothing to continue (#1388); `CLAUDE_SECURESTORAGE_CONFIG_DIR` (#1621) | **Implemented** (2026-12-20). |
-| Session fork | Remap `compactMetadata` (#1663); keep messages with line separators (#1633) | **Implemented** (2026-12-20). Swift already split on LF only; a test now covers it. |
+| Session fork | Remap `compactMetadata` (#1663); keep messages with line separators (#1633) | **Implemented** (2026-12-20). Swift already split on LF only. |
 | Background agents | `wait_for_background_agents` (#1620) | **Deferred**: [#32](https://github.com/ainame/swift-claude-agent/issues/32). Needs prompt accounting and a frame-level reader. |
 | Stopping the CLI | SIGTERM/SIGKILL escalation, also on cancellation (#1632), and its warning (#1620) | **Deferred**: [#33](https://github.com/ainame/swift-claude-agent/issues/33). `disconnect()` waits for the CLI without a limit. |
 | Long project paths | Verified 200-character prefix fallback (#1503) | **Deferred**: [#34](https://github.com/ainame/swift-claude-agent/issues/34). Swift matches the exact name only, so it never had the wrong-project match upstream fixed. |
@@ -93,6 +93,7 @@ Seen in `@anthropic-ai/claude-agent-sdk@0.3.334` type definitions but not in Pyt
 | `ThinkingConfig*` TypedDicts | `ThinkingConfig` enum | Swift enum with associated values. |
 | `ResultError(ProcessError)` subclass | `ClaudeAgentError.resultError` case | Swift enums cannot subclass; code matching `.processExited` for that exit must also match `.resultError`. |
 | TypedDict views (`SystemInitData`, `ModelUsage`, `MessageOrigin`) | Structs over `raw` JSON with optional accessors | The CLI does not validate these payloads; unknown keys stay available. |
+| Settings parsed with `json.loads` for the sandbox merge | `JSONSerialization` | For a key repeated in one object, Apple's parser keeps the first value and Python the last. Such settings are not detected. |
 | Sandbox TypedDicts | Structs and enums whose property names keep the settings keys (`accessKeyIdVar`) | They encode directly to the CLI's settings JSON. |
 | `ThinkingConfig*` TypedDicts with `display` | `ThinkingConfig` struct with `.adaptive`, `.adaptive(display:)`, `.enabled(budgetTokens:display:)`, `.disabled` | Keeps the existing spellings while adding display. |
 | `skills: list[str] \| "all"` | `SkillsConfiguration.all` / `.list` | Swift enum. |
