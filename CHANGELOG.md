@@ -13,7 +13,7 @@ Vendors Claude Agent SDK for Python [`v0.2.200`](https://github.com/anthropics/c
 
 ### Changed
 
-- `ClaudeAgentClient.setPermissionMode(_:)` returns the mode now in effect, or `nil` when the CLI does not report it. The result can be ignored. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
+- `ClaudeAgentClient.setPermissionMode(_:)` returns the mode now in effect, or `nil` when the CLI does not report it or reports one this SDK does not know. The result can be ignored. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
 - Option values are passed to the CLI as `--flag=value`, so a value that is empty or begins with a dash can never be parsed as another flag. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
 - **Migration:** code that pattern-matches `SandboxNetworkConfig.values` must handle the two new associated values. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
 
@@ -24,6 +24,7 @@ Vendors Claude Agent SDK for Python [`v0.2.200`](https://github.com/anthropics/c
 - A blank `PermissionResult.deny` message is replaced with a sentence naming the tool; the API refuses an empty tool error. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
 - `continueConversation` with a `sessionStore` that has nothing to continue starts a new session instead of continuing a local transcript. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
 - Store-backed resume keeps using the login in the OS credential store. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
+- Calling `connect()` again after a store-backed resume failed before launch (for example on unreadable settings) no longer starts the CLI without the caller's login and settings. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
 - `forkSession` keeps the messages a compaction preserved. [#35](https://github.com/ainame/swift-claude-agent/pull/35)
 
 ## 0.2.189 - 2026-12-02
